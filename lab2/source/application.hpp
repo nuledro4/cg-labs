@@ -31,15 +31,18 @@ struct alignas(16) DirectionalLight {
 struct alignas(16) PointLight {
     glm::vec4 position = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
     glm::vec4 color = glm::vec4(1.0f);
+    float intensity = 1.0f;
+    float _pad[3]{};
 };
 
 struct alignas(16) SpotLight {
     glm::vec4 position = glm::vec4(0.0f, 2.0f, 0.0f, 1.0f);
     glm::vec4 direction = glm::vec4(0.0f, -1.0f, 0.0f, 0.0f);
     glm::vec4 color = glm::vec4(1.0f);
-    float innerCutoff = 0.9f;  // cos(25 deg)
-    float outerCutoff = 0.8f;  // cos(35 deg)
-    float _pad[2];
+    float innerCutoff = 0.9f;
+    float outerCutoff = 0.8f;
+    float intensity = 1.0f;
+    float _pad = 0.0f;
 };
 
 struct alignas(16) SceneUBO {
