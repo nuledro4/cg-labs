@@ -4,8 +4,8 @@ layout(location = 1) in vec3 fragNormal;
 layout(location = 2) in vec3 fragColor;
 layout(location = 0) out vec4 outColor;
 
-struct PointLight { vec4 position; vec4 color; };
-struct SpotLight { vec4 position; vec4 direction; vec4 color; float innerCutoff; float outerCutoff; vec2 _pad; };
+struct PointLight { vec4 position; vec4 color; float intensity; float _pad0; float _pad1; float _pad2; };
+struct SpotLight { vec4 position; vec4 direction; vec4 color; float innerCutoff; float outerCutoff; float intensity; float _pad; };
 
 layout(set = 0, binding = 0) uniform SceneUBO {
     mat4 viewProj; vec4 cameraPos; vec4 ambientColor;
@@ -41,29 +41,33 @@ void main() {
     float spec = pow(max(dot(N, H), 0.0), ubo.shininess);
     result += (diff * ubo.albedo.rgb + spec * ubo.specularColor.rgb) * scene.dirLightColor.rgb;
 
-    // 2. Point Lights (Обратный квадрат)
+    // 2. Point Lights (ГЋГЎГ°Г ГІГ­Г»Г© ГЄГўГ Г¤Г°Г ГІ)
     for (int i = 0; i < scene.pointCount; ++i) {
         vec3 Lvec = pointLights.lights[i].position.xyz - fragPos;
         float dist = length(Lvec);
-        float att = 1.0 / (dist * dist + 0.001); // Защита от деления на 0
-        result += BlinnPhong(N, V, Lvec / dist, pointLights.lights[i].color.rgb, att);
+        float safeDist = max(dist, 0.001);
+        float att = pointLights.lights[i].intensity / (safeDist * safeDist + 0.001);
+        result += BlinnPhong(N, V, Lvec / safeDist, pointLights.lights[i].color.rgb, att);
     }
 
-    // 3. Spot Lights (Мягкие края + Обратный квадрат)
+    // 3. Spot Lights (ГЊГїГЈГЄГЁГҐ ГЄГ°Г Гї + ГЋГЎГ°Г ГІГ­Г»Г© ГЄГўГ Г¤Г°Г ГІ)
     for (int i = 0; i < scene.spotCount; ++i) {
         vec3 Lvec = spotLights.lights[i].position.xyz - fragPos;
         float dist = length(Lvec);
-        float att = 1.0 / (dist * dist + 0.001);
-        vec3 L = Lvec / dist;
-        
+        float safeDist = max(dist, 0.001);
+        float att = spotLights.lights[i].intensity / (safeDist * safeDist + 0.001);
+        vec3 L = Lvec / safeDist;
+
         float theta = dot(L, normalize(-spotLights.lights[i].direction.xyz));
-        float epsilon = spotLights.lights[i].innerCutoff - spotLights.lights[i].outerCutoff;
-        float intensity = clamp((theta - spotLights.lights[i].outerCutoff) / epsilon, 0.0, 1.0);
-        
-        if (intensity > 0.0) {
-            result += BlinnPhong(N, V, L, spotLights.lights[i].color.rgb, att * intensity);
+        float inner = spotLights.lights[i].innerCutoff;
+        float outer = spotLights.lights[i].outerCutoff;
+        // Smoothstep creates a gradual transition through the spotlight penumbra.
+        float coneFactor = smoothstep(outer, inner, theta);
+
+        if (coneFactor > 0.0) {
+            result += BlinnPhong(N, V, L, spotLights.lights[i].color.rgb, att * coneFactor);
         }
     }
 
-    outColor = vec4(result * fragColor, 1.0); // Умножаем на цвет вершин
+    outColor = vec4(result * fragColor, 1.0); // Г“Г¬Г­Г®Г¦Г ГҐГ¬ Г­Г  Г¶ГўГҐГІ ГўГҐГ°ГёГЁГ­
 }

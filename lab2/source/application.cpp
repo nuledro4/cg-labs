@@ -114,25 +114,32 @@ namespace {
 
     void generateCube(std::vector<Vertex>& v, std::vector<uint32_t>& i) {
         v.clear(); i.clear();
-        float s = 0.5f;
-        glm::vec3 positions[] = {
+        const float s = 0.5f;
+        const glm::vec3 positions[] = {
             {-s,-s,-s}, { s,-s,-s}, { s, s,-s}, {-s, s,-s},
             {-s,-s, s}, { s,-s, s}, { s, s, s}, {-s, s, s}
         };
-        glm::vec3 normals[] = { {0,0,-1}, {0,0,1}, {0,1,0}, {0,-1,0}, {-1,0,0}, {1,0,0} };
-        uint32_t indices[] = {
-            0,2,1, 0,3,2, 4,5,6, 4,6,7, 3,6,2, 3,7,6, 0,1,5, 0,5,4, 0,4,7, 0,7,3, 1,2,6, 1,6,5
+        const glm::vec3 normals[] = {
+            {0,0,-1}, {0,0,1}, {0,1,0}, {0,-1,0}, {-1,0,0}, {1,0,0}
         };
-        for (int f = 0; f < 6; ++f) {
-            for (int j = 0; j < 4; ++j) {
+        const uint32_t faceVertices[6][4] = {
+            {0,3,2,1}, {4,5,6,7}, {3,7,6,2},
+            {0,1,5,4}, {0,4,7,3}, {1,2,6,5}
+        };
+        for (int face = 0; face < 6; ++face) {
+            const uint32_t base = static_cast<uint32_t>(v.size());
+            for (int corner = 0; corner < 4; ++corner) {
                 Vertex vert{};
-                vert.pos = positions[f * 4 + j];
-                vert.normal = normals[f];
+                vert.pos = positions[faceVertices[face][corner]];
+                vert.normal = normals[face];
                 vert.color = glm::vec3(1.0f);
                 v.push_back(vert);
             }
+            i.insert(i.end(), {
+                base, base + 2, base + 1,
+                base, base + 3, base + 2
+            });
         }
-        for (uint32_t idx : indices) i.push_back(idx);
     }
 
     void createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VmaMemoryUsage memUsage, VkBuffer& buf, VmaAllocation& alloc, void** mapped = nullptr) {
@@ -420,28 +427,44 @@ namespace application {
         ImGui::ColorEdit4("Ambient", glm::value_ptr(state.sceneData.ambientColor));
 
         if (ImGui::CollapsingHeader("Point Lights")) {
-            if (ImGui::Button("Add Point Light")) state.pointLights.push_back({});
-            for (int i = 0; i < state.pointLights.size(); ++i) {
+            if (state.pointLights.size() < MAX_POINT_LIGHTS) {
+                if (ImGui::Button("Add Point Light")) state.pointLights.push_back({});
+            } else {
+                ImGui::TextDisabled("Maximum: %u point lights", MAX_POINT_LIGHTS);
+            }
+            for (int i = 0; i < static_cast<int>(state.pointLights.size()); ++i) {
                 ImGui::PushID(i);
                 if (ImGui::Button("X")) { state.pointLights.erase(state.pointLights.begin() + i); ImGui::PopID(); break; }
-                ImGui::SameLine(); ImGui::Text("Light %d", i);
-                ImGui::DragFloat3("Pos", glm::value_ptr(state.pointLights[i].position), 0.1f);
-                ImGui::ColorEdit4("Col", glm::value_ptr(state.pointLights[i].color));
+                ImGui::SameLine(); ImGui::Text("Point light %d", i + 1);
+                ImGui::DragFloat3("Position (XYZ)", glm::value_ptr(state.pointLights[i].position), 0.05f);
+                ImGui::ColorEdit3("Color", glm::value_ptr(state.pointLights[i].color));
+                ImGui::DragFloat("Intensity", &state.pointLights[i].intensity, 0.05f, 0.0f, 100.0f, "%.2f");
                 ImGui::PopID();
             }
         }
 
         if (ImGui::CollapsingHeader("Spot Lights")) {
-            if (ImGui::Button("Add Spot Light")) state.spotLights.push_back({});
-            for (int i = 0; i < state.spotLights.size(); ++i) {
+            if (state.spotLights.size() < MAX_SPOT_LIGHTS) {
+                if (ImGui::Button("Add Spot Light")) state.spotLights.push_back({});
+            } else {
+                ImGui::TextDisabled("Maximum: %u spot lights", MAX_SPOT_LIGHTS);
+            }
+            for (int i = 0; i < static_cast<int>(state.spotLights.size()); ++i) {
                 ImGui::PushID(i + 1000);
                 if (ImGui::Button("X")) { state.spotLights.erase(state.spotLights.begin() + i); ImGui::PopID(); break; }
-                ImGui::SameLine(); ImGui::Text("Spot %d", i);
-                ImGui::DragFloat3("Pos", glm::value_ptr(state.spotLights[i].position), 0.1f);
-                ImGui::DragFloat3("Dir", glm::value_ptr(state.spotLights[i].direction), 0.1f);
-                ImGui::ColorEdit4("Col", glm::value_ptr(state.spotLights[i].color));
-                ImGui::SliderFloat("Inner", &state.spotLights[i].innerCutoff, 0.0f, 1.0f);
-                ImGui::SliderFloat("Outer", &state.spotLights[i].outerCutoff, 0.0f, 1.0f);
+                ImGui::SameLine(); ImGui::Text("Spotlight %d", i + 1);
+                ImGui::DragFloat3("Position (XYZ)", glm::value_ptr(state.spotLights[i].position), 0.05f);
+                ImGui::DragFloat3("Direction (XYZ)", glm::value_ptr(state.spotLights[i].direction), 0.02f, -1.0f, 1.0f);
+                ImGui::ColorEdit3("Color", glm::value_ptr(state.spotLights[i].color));
+                ImGui::DragFloat("Intensity", &state.spotLights[i].intensity, 0.05f, 0.0f, 100.0f, "%.2f");
+
+                float innerAngle = glm::degrees(std::acos(glm::clamp(state.spotLights[i].innerCutoff, -1.0f, 1.0f)));
+                float outerAngle = glm::degrees(std::acos(glm::clamp(state.spotLights[i].outerCutoff, -1.0f, 1.0f)));
+                ImGui::SliderFloat("Inner cone angle", &innerAngle, 1.0f, 85.0f, "%.1f deg");
+                ImGui::SliderFloat("Outer cone angle", &outerAngle, 1.0f, 89.0f, "%.1f deg");
+                if (outerAngle <= innerAngle) outerAngle = std::min(innerAngle + 0.5f, 89.0f);
+                state.spotLights[i].innerCutoff = std::cos(glm::radians(innerAngle));
+                state.spotLights[i].outerCutoff = std::cos(glm::radians(outerAngle));
                 ImGui::PopID();
             }
         }
@@ -485,14 +508,14 @@ namespace application {
 
         state.sceneData.viewProj = proj * view;
         state.sceneData.cameraPos = glm::vec4(state.camera.position, 1.0f);
-        state.sceneData.pointCount = (int)state.pointLights.size();
-        state.sceneData.spotCount = (int)state.spotLights.size();
+        state.sceneData.pointCount = static_cast<int>(std::min(state.pointLights.size(), static_cast<size_t>(MAX_POINT_LIGHTS)));
+        state.sceneData.spotCount = static_cast<int>(std::min(state.spotLights.size(), static_cast<size_t>(MAX_SPOT_LIGHTS)));
 
         memcpy(state.sceneUboMapped, &state.sceneData, sizeof(SceneUBO));
-        if (!state.pointLights.empty())
-            memcpy(state.pointSsboMapped, state.pointLights.data(), state.pointLights.size() * sizeof(PointLight));
-        if (!state.spotLights.empty())
-            memcpy(state.spotSsboMapped, state.spotLights.data(), state.spotLights.size() * sizeof(SpotLight));
+        if (state.sceneData.pointCount > 0)
+            memcpy(state.pointSsboMapped, state.pointLights.data(), state.sceneData.pointCount * sizeof(PointLight));
+        if (state.sceneData.spotCount > 0)
+            memcpy(state.spotSsboMapped, state.spotLights.data(), state.sceneData.spotCount * sizeof(SpotLight));
 
         for (int i = 0; i < MAX_OBJECTS; ++i) {
             ModelUBO m{};
