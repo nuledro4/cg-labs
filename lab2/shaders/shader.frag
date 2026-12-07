@@ -4,7 +4,7 @@ layout(location = 1) in vec3 fragNormal;
 layout(location = 2) in vec3 fragColor;
 layout(location = 0) out vec4 outColor;
 
-struct PointLight { vec4 position; vec4 color; float intensity; vec3 _pad; };
+struct PointLight { vec4 position; vec4 color; float intensity; float _pad0; float _pad1; float _pad2; };
 struct SpotLight { vec4 position; vec4 direction; vec4 color; float innerCutoff; float outerCutoff; float intensity; float _pad; };
 
 layout(set = 0, binding = 0) uniform SceneUBO {
